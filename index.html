@@ -18,7 +18,7 @@ button,canvas,.tbtn{touch-action:none}
 .pickRow,.card{overscroll-behavior:contain}
 html,body{margin:0;height:100%;overflow:hidden;background:#04100a;color:#fff;font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif}
 #app{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle at 50% 0,#173d28,#04100a 65%)}
-#stage{position:relative;width:min(100dvw,177.78dvh);aspect-ratio:16/9;max-height:100dvh;overflow:hidden;background:#0a2d1a;box-shadow:0 20px 70px #000}
+#stage{position:relative;width:100dvw;height:100dvh;overflow:hidden;background:#0a2d1a}
 #game{position:absolute;inset:0;width:100%;height:100%;display:block}
 .panel{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:18px;background:linear-gradient(180deg,rgba(2,12,7,.35),rgba(2,12,7,.78));z-index:30}
 .card{width:min(760px,96%);max-height:94%;overflow:auto;background:rgba(5,22,14,.94);border:1px solid rgba(255,255,255,.18);border-radius:22px;padding:22px;box-shadow:0 24px 70px rgba(0,0,0,.55)}
@@ -91,7 +91,7 @@ select{width:100%;margin-top:6px;padding:13px;border-radius:12px;border:1px soli
 #loadBar{width:min(520px,84%);height:12px;background:rgba(255,255,255,.16);border-radius:99px;overflow:hidden;margin:22px 0 12px}
 #loadBar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#22c55e,#facc15);transition:width .18s}
 #rotateHint{position:absolute;left:50%;top:58px;transform:translateX(-50%);z-index:55;display:none;background:rgba(3,14,8,.88);border:1px solid rgba(255,255,255,.25);padding:10px 16px;border-radius:999px;font-weight:900;pointer-events:none}
-@media(orientation:portrait){#stage{width:100dvh;height:100dvw;max-height:none;aspect-ratio:auto;flex:none;transform:rotate(90deg)}#rotateHint{display:block}}
+@media(orientation:portrait){#stage{width:100dvh;height:100dvw;flex:none;transform:rotate(90deg)}#rotateHint{display:block}}
 .pickSection{margin-top:10px}.wizardStep{display:none}.wizardStep.active{display:block;animation:pop .3s ease}.stepDots{display:flex;gap:7px;margin:12px 0}.stepDots i{height:7px;flex:1;border-radius:99px;background:rgba(255,255,255,.16)}.stepDots i.on{background:#22c55e}.wizardNav{display:flex;justify-content:space-between;gap:12px;margin-top:10px;position:sticky;bottom:0;background:rgba(5,22,14,.96);padding:10px 0 2px}
 #menu .card{padding:16px 20px;overflow:hidden;display:flex;flex-direction:column;height:min(96%,660px)}
 #menu .wizardStep.active{flex:1;min-height:0;overflow:hidden}
@@ -213,6 +213,22 @@ select{width:100%;margin-top:6px;padding:13px;border-radius:12px;border:1px soli
 #powerWrap{bottom:calc(146px + env(safe-area-inset-bottom));width:116px}
 }
 </style>
+<style>
+/* Full-width stage; compact translucent corner controls clear of the pitch */
+@media (pointer:coarse){
+#touch{padding:0 calc(6px + env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) calc(6px + env(safe-area-inset-left))}
+#joy{width:68px;height:68px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.2);box-shadow:none}
+#stick{width:30px;height:30px;left:19px;top:19px;background:rgba(255,255,255,.35)}
+#buttons{grid-template-columns:repeat(2,46px);gap:6px}
+.tbtn{width:46px;height:46px;font-size:8px;background:rgba(3,20,12,.28);border:1px solid rgba(255,255,255,.25);box-shadow:none}
+#defendBtn{height:30px}
+.tbtn.sprintBtn{height:28px;background:rgba(250,204,21,.35)}
+.tbtn:active{background:rgba(34,197,94,.6)}
+#powerWrap{bottom:calc(112px + env(safe-area-inset-bottom));width:104px}
+#minimap{width:132px;height:38px;opacity:.7}
+#commentary{bottom:calc(46px + env(safe-area-inset-bottom))}
+}
+</style>
 </head>
 <body>
 <div id="app"><div id="stage">
@@ -292,7 +308,15 @@ select{width:100%;margin-top:6px;padding:13px;border-radius:12px;border:1px soli
 "use strict";
 const $=id=>document.getElementById(id);
 const canvas=$("game"),ctx=canvas.getContext("2d");
-const W=1280,H=720,PW=105,PH=68;
+let W=1280,H=720;const PW=105,PH=68;
+function resizeStage(){
+ const st=document.getElementById("stage");if(!st)return;
+ const w=Math.max(320,Math.round(st.clientWidth)),h=Math.max(240,Math.round(st.clientHeight));
+ if(w!==W||h!==H){W=w;H=h;canvas.width=w;canvas.height=h;if(typeof bgKey!=="undefined")bgKey="";}
+}
+window.addEventListener("resize",resizeStage);
+window.addEventListener("orientationchange",()=>setTimeout(resizeStage,60));
+if(window.visualViewport)window.visualViewport.addEventListener("resize",resizeStage);
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 const rand=(a,b)=>a+Math.random()*(b-a);
@@ -499,8 +523,20 @@ function homePos(p){
  if(p.role!=="GK"){x+=(G.ball.x-52.5)*.16;y+=(G.ball.y-34)*.10}
  return {x:clamp(x,2,103),y:clamp(y,3,65)};
 }
+function ownHalfX(p,x){return G.attackDir[p.team]===1?Math.min(x,51.6):Math.max(x,53.4)}
+function keepKickoffDistance(p,kickoffTeam){
+ if(p.team===kickoffTeam||p.role==="GK")return;
+ const dx=p.x-52.5,dy=p.y-34,d=Math.hypot(dx,dy);
+ if(d>=9.4)return;
+ const side=p.y>=34?1:-1;
+ p.x=ownHalfX(p,p.x);
+ const xoff=Math.abs(p.x-52.5);
+ p.y=clamp(34+side*Math.sqrt(Math.max(0,9.4*9.4-xoff*xoff)),2,66);
+}
 function resetPositions(kickoffTeam){
- G.players.forEach(p=>{if(!p.onPitch)return;const h=homePos(p);p.x=h.x;p.y=h.y;p.vx=p.vy=0;p.faceX=G.attackDir[p.team];p.faceY=0});
+ G.pressing=false;
+ G.players.forEach(p=>{if(!p.onPitch)return;const h=homePos(p);p.x=ownHalfX(p,h.x);p.y=h.y;p.vx=p.vy=0;p.faceX=G.attackDir[p.team];p.faceY=0});
+ G.players.forEach(p=>{if(p.onPitch)keepKickoffDistance(p,kickoffTeam)});
  const forwards=G.players.filter(p=>p.team===kickoffTeam&&p.onPitch&&p.role!=="GK").sort((a,b)=>Math.abs(a.x-52.5)-Math.abs(b.x-52.5));
  const striker=forwards[0],partner=forwards[1];
  striker.x=52.5-G.attackDir[kickoffTeam]*.7;striker.y=34;striker.faceX=-G.attackDir[kickoffTeam];
@@ -543,7 +579,7 @@ function updateHUD(){
 function rate(p,amount){p.live=clamp(p.live+amount,3,10)}
 function spawnConfetti(n=90){
  if(!G)return;
- for(let i=0;i<n;i++)G.particles.push({x:rand(120,1160),y:rand(-30,180),vx:rand(-45,45),vy:rand(45,150),life:rand(1.4,2.8),size:rand(4,10),color:choice(["#22c55e","#facc15","#38bdf8","#ef4444","#ffffff"]),rot:rand(0,6)});
+ for(let i=0;i<n;i++)G.particles.push({x:rand(W*.09,W*.91),y:rand(-30,180),vx:rand(-45,45),vy:rand(45,150),life:rand(1.4,2.8),size:rand(4,10),color:choice(["#22c55e","#facc15","#38bdf8","#ef4444","#ffffff"]),rot:rand(0,6)});
 }
 function grassBurst(p){
  if(!G)return;for(let i=0;i<18;i++)G.particles.push({x:p.x,y:p.y,pitch:true,vx:rand(-5,5),vy:rand(-5,5),life:rand(.35,.8),size:rand(2,5),color:choice(["#22c55e","#86efac","#fef3c7"]),rot:rand(0,6)});
@@ -612,6 +648,7 @@ function doCross(p){
  commentary(pickLine([p.name+" whips the cross in!",p.name+" swings it into the box!",p.name+" delivers from wide!"]));
 }
 function doClear(p){
+ if(G.setPiece&&G.setPiece.type==="kickoff")return;
  if(!p||G.mode!=="play")return;
  const owner=G.ball.owner;
  if(owner&&owner.team===0){doCross(owner);return}
@@ -626,6 +663,7 @@ function doClear(p){
  }else commentary(p.name+" is too far to clear.");
 }
 function doTackle(p,slide=false){
+ if(G.setPiece&&G.setPiece.type==="kickoff")return;
  if(!p||G.mode!=="play"||p.tackleCd>0||!G.ball.owner||G.ball.owner.team===p.team)return;
  const owner=G.ball.owner,d=dist(p,owner);p.tackleCd=slide?1.1:.65;
  p.faceX=(owner.x-p.x)/(d||1);p.faceY=(owner.y-p.y)/(d||1);
@@ -783,9 +821,7 @@ function update(dt){
  const halfEnd=G.half===1?45:90;
  if(!G.addedAnnounced&&G.time>=halfEnd-1){
   G.added=clamp(1+Math.floor((G.stoppages||0)/3),1,5);G.addedAnnounced=true;
-  commentary("The fourth official shows "+G.added+" minute"+(G.added>1?"s":"")+" of added time.");
-  showBanner("+"+G.added+" MINUTES","Added time at the end of the "+(G.half===1?"first":"second")+" half",1.4,()=>{G.mode="play"});
-  return;
+  // Added time shows only in the small clock (45+1), no banner/popup.
  }
  if(G.half===1&&G.time>=45+(G.added||0)){
   G.time=45+(G.added||0);whistle(2,true);crowdReact("cheer");
@@ -808,7 +844,7 @@ function update(dt){
  }
  if(G.particles){G.particles.forEach(pt=>{pt.life-=dt;pt.x+=pt.vx*dt;pt.y+=pt.vy*dt;if(!pt.pitch)pt.vy+=55*dt;pt.rot+=dt*5});G.particles=G.particles.filter(pt=>pt.life>0)}
  G.shake=Math.max(0,(G.shake||0)-dt*18);
- if(input.defendHeldAt&&performance.now()-input.defendHeldAt>260&&G.ball.owner&&G.ball.owner.team===1)G.pressing=true;
+ if(input.defendHeldAt&&performance.now()-input.defendHeldAt>260&&G.ball.owner&&G.ball.owner.team===1&&!(G.setPiece&&G.setPiece.type==="kickoff"))G.pressing=true;
  if(input.shootHeld>0){input.shootHeld+=dt;$("powerWrap").style.display="block";$("power").firstElementChild.style.width=clamp(input.shootHeld/1.1*100,0,100)+"%"}
  updateHUD();
 }
@@ -816,7 +852,9 @@ function updatePlayers(dt){
  const owner=G.ball.owner;
  const defendingTeam=owner?1-owner.team:null;
  let pressers=[];
- if(owner){
+ const kickoffWait=G.setPiece&&G.setPiece.type==="kickoff";
+ if(kickoffWait)G.pressing=false;
+ if(owner&&!kickoffWait){
   pressers=teamPlayers(defendingTeam).filter(p=>p.role!=="GK").sort((a,b)=>dist(a,owner)-dist(b,owner)).slice(0,defendingTeam===1||G.pressing?2:1);
  }
  G.players.forEach(p=>{
@@ -824,7 +862,7 @@ function updatePlayers(dt){
   const isActive=p===G.active&&p.team===0;
   if(isActive){
    let ix=input.x+input.joyX,iy=input.y+input.joyY;
-   if(G.pressing&&owner&&owner.team===1&&Math.hypot(ix,iy)<.15){const d=dist(p,owner)||1;ix=(owner.x-p.x)/d;iy=(owner.y-p.y)/d}
+   if(!kickoffWait&&G.pressing&&owner&&owner.team===1&&Math.hypot(ix,iy)<.15){const d=dist(p,owner)||1;ix=(owner.x-p.x)/d;iy=(owner.y-p.y)/d}
    const len=Math.hypot(ix,iy);if(len>1){ix/=len;iy/=len}
    if(G.setPiece&&G.ball.owner===p){ix=0;iy=0}
    const sprint=(input.sprint||Math.hypot(input.joyX,input.joyY)>.92)&&p.stamina>3;
@@ -834,12 +872,14 @@ function updatePlayers(dt){
     if(sprint&&Math.random()<dt*.0018)injure(p,Math.random()<.2?2:1);
    }
    p.x=clamp(p.x+p.vx*dt,1,104);p.y=clamp(p.y+p.vy*dt,1,67);
+   if(kickoffWait){p.x=ownHalfX(p,p.x);keepKickoffDistance(p,G.setPiece.team)}
    return;
   }
-  if(owner===p){aiCarrier(p,dt);return}
+  if(owner===p){if(kickoffWait){p.vx=p.vy=0;return}aiCarrier(p,dt);return}
   if(G.ball.target===p&&!owner){moveToward(p,G.ball.x+G.ball.vx*.18,G.ball.y+G.ball.vy*.18,7.4,dt);return}
   if(p.role==="GK"){updateKeeper(p,dt);return}
   let target=homePos(p),speed=5.4;
+  if(kickoffWait){target.x=ownHalfX(p,target.x);moveToward(p,target.x,target.y,4.2*p.speed,dt);p.x=ownHalfX(p,p.x);keepKickoffDistance(p,G.setPiece.team);return}
   if(owner&&pressers.includes(p)){target={x:owner.x,y:owner.y};speed=p.team===1?7.0*G.difficulty:6.6;
    if(p.team===1&&dist(p,owner)<2.1&&p.tackleCd<=0&&Math.random()<dt*1.5*G.difficulty)doTackle(p,Math.random()<.16);
   }else if(owner&&owner.team===p.team&&["ST","LW","RW"].includes(p.role)){
@@ -1028,11 +1068,11 @@ function resolveShootout(userDir){
 // ---------- Broadcast-style drawing ----------
 const TOUCH_VIEW=window.matchMedia&&window.matchMedia("(pointer:coarse)").matches;
 function project(x,y){
- const t=y/PH,scale=.78+t*.34;
- // On touch screens inset the whole pitch so both goals and posts sit
- // fully inside the safe area between the corner controls.
- if(TOUCH_VIEW)return {x:605+(x-52.5)*7.3*scale,y:118+t*430,s:.58+t*.5};
- return {x:640+(x-52.5)*9.25*scale,y:104+t*466,s:.58+t*.5};
+ const t=y/PH,scale=.78+t*.34,hs=H/720;
+ // Stage fills the viewport; on touch screens the pitch itself is inset
+ // between the corner controls so goals/posts/corners stay visible.
+ if(TOUCH_VIEW)return {x:W*.482+(x-52.5)*W*.00635*scale,y:H*.15+t*H*.62,s:(.58+t*.5)*hs};
+ return {x:W/2+(x-52.5)*W*.007226*scale,y:H*.144+t*H*.647,s:(.58+t*.5)*hs};
 }
 function line(x1,y1,x2,y2,width=2,color="rgba(255,255,255,.88)"){
  const a=project(x1,y1),b=project(x2,y2);ctx.strokeStyle=color;ctx.lineWidth=width;ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();
@@ -1112,24 +1152,24 @@ function drawMinimap(){
 }
 function drawStadium(){
  const matchTime=G?G.matchTime:SELECTION.time;
- const grad=ctx.createLinearGradient(0,0,0,150);
+ const grad=ctx.createLinearGradient(0,0,0,H*.208);
  if(matchTime==="day"){grad.addColorStop(0,"#0284c7");grad.addColorStop(1,"#166534")}
  else if(matchTime==="sunset"){grad.addColorStop(0,"#312e81");grad.addColorStop(.65,"#c2410c");grad.addColorStop(1,"#14532d")}
  else{grad.addColorStop(0,"#020617");grad.addColorStop(1,"#123524")}
- ctx.fillStyle=grad;ctx.fillRect(0,0,W,150);
+ ctx.fillStyle=grad;ctx.fillRect(0,0,W,H*.208);
  // Floodlights
- if(matchTime==="day"){ctx.fillStyle="#fde68a";ctx.beginPath();ctx.arc(1130,42,30,0,7);ctx.fill()} [120,1160].forEach(x=>{const g=ctx.createRadialGradient(x,28,2,x,28,95);g.addColorStop(0,"rgba(255,255,220,.95)");g.addColorStop(1,"rgba(255,255,220,0)");ctx.fillStyle=g;ctx.beginPath();ctx.arc(x,28,95,0,7);ctx.fill()});
+ if(matchTime==="day"){ctx.fillStyle="#fde68a";ctx.beginPath();ctx.arc(W*.883,H*.058,H*.042,0,7);ctx.fill()} [W*.094,W*.906].forEach(x=>{const g=ctx.createRadialGradient(x,H*.039,2,x,H*.039,H*.132);g.addColorStop(0,"rgba(255,255,220,.95)");g.addColorStop(1,"rgba(255,255,220,0)");ctx.fillStyle=g;ctx.beginPath();ctx.arc(x,H*.039,H*.132,0,7);ctx.fill()});
  // Animated crowd
  const bounce=G&&G.mode==="freeze"?Math.abs(Math.sin(performance.now()/130))*3:Math.sin(performance.now()/500)*.7;
  for(let row=0;row<7;row++)for(let i=0;i<150;i++){
   const seed=Math.sin(i*91.7+row*47.3)*10000,frac=seed-Math.floor(seed);
-  const x=18+i*8.35+(row%2)*4,y=22+row*13+((i+row)%3===0?-bounce:0);
+  const x=W*.014+i*(W*.972/150)+(row%2)*(W*.003),y=H*.031+row*(H*.018)+((i+row)%3===0?-bounce:0);
   ctx.fillStyle=["#f8fafc","#facc15","#38bdf8","#ef4444","#e7c39a","#22c55e"][Math.floor(frac*6)];
   ctx.beginPath();ctx.arc(x,y,2.4,0,7);ctx.fill();
  }
- ctx.fillStyle="rgba(0,0,0,.42)";ctx.fillRect(0,96,W,28);
- ctx.fillStyle="#fff";ctx.font="900 19px system-ui";ctx.textAlign="center";
- ctx.fillText(G?G.clubs[0].name.toUpperCase()+"  •  MATCHDAY  •  "+G.clubs[1].name.toUpperCase():"MATCHDAY FOOTBALL",640,116);
+ ctx.fillStyle="rgba(0,0,0,.42)";ctx.fillRect(0,H*.133,W,H*.039);
+ ctx.fillStyle="#fff";ctx.font="900 "+Math.max(11,Math.round(H*.026))+"px system-ui";ctx.textAlign="center";
+ ctx.fillText(G?G.clubs[0].name.toUpperCase()+"  •  MATCHDAY  •  "+G.clubs[1].name.toUpperCase():"MATCHDAY FOOTBALL",W/2,H*.161);
 }
 function drawPitch(){
  const corners=[project(0,0),project(105,0),project(105,68),project(0,68)];
@@ -1159,7 +1199,7 @@ function drawPitch(){
 }
 function drawGoal(gx){
  const dir=gx===0?-1:1,a=project(gx,30.34),b=project(gx,37.66);
- const depth=dir*34,height=34;
+ const depth=dir*W*.027,height=H*.047;
  ctx.fillStyle="rgba(255,255,255,.13)";
  ctx.beginPath();ctx.moveTo(a.x,a.y-height);ctx.lineTo(a.x+depth,a.y-height+8);ctx.lineTo(b.x+depth,b.y-height+8);ctx.lineTo(b.x,b.y-height);ctx.closePath();ctx.fill();
  ctx.strokeStyle="rgba(255,255,255,.55)";ctx.lineWidth=1;
@@ -1236,8 +1276,8 @@ function drawBoards(){
  const boards=G?[G.clubs[0].name.toUpperCase(),"MATCHDAY","VAR READY",G.clubs[1].name.toUpperCase(),"PLAY OFFLINE"]:["MATCHDAY FOOTBALL","PWA","OFFLINE READY","CLUB FOOTBALL","KICK OFF"];
  boards.forEach((t,i)=>{
   ctx.fillStyle=["#0f3d24","#123a6d","#111827","#5b1d1d","#164e3a"][i];
-  ctx.fillRect(i*256,642,256,42);
-  ctx.fillStyle="#fff";ctx.font="900 20px system-ui";ctx.textAlign="center";ctx.fillText(t,i*256+128,670);
+  ctx.fillRect(i*W/5,H*.892,W/5,H*.058);
+  ctx.fillStyle="#fff";ctx.font="900 "+Math.max(11,Math.round(H*.028))+"px system-ui";ctx.textAlign="center";ctx.fillText(t,i*W/5+W/10,H*.931);
  });
 }
 // ---------- Menus, substitutions and controls ----------
@@ -1441,6 +1481,7 @@ function pressAction(action,down=true){
  }
  if(action==="defend"){
   if(owner){if(G.setPiece)doCross(owner);else doPass(owner,true);return}
+  if(G.setPiece&&G.setPiece.type==="kickoff"){commentary("Wait for the kick-off pass.");return}
   const now=performance.now(),doubleTap=now-(input.lastDefendTap||0)<320;
   input.lastDefendTap=now;input.defendHeldAt=now;
   if(doubleTap&&G.ball.owner&&G.ball.owner.team===1&&dist(G.active,G.ball.owner)<4.2){doTackle(G.active,true);return}
@@ -1526,7 +1567,7 @@ document.addEventListener("touchmove",e=>{
  if(e.target.closest("#menu,.wizardStep,.pickRow,.card"))return;
  e.preventDefault();
 },{passive:false});
-buildPickers();showStep(0);
+resizeStage();buildPickers();showStep(0);
 showLoading("Matchday Football","Preparing the stadium...",1300,null);
 let last=performance.now();
 function loop(now){
@@ -1536,4 +1577,6 @@ function loop(now){
 requestAnimationFrame(loop);
 
 </script>
+</body></html>
+
 </body></html>
