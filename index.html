@@ -199,6 +199,10 @@ select{width:100%;margin-top:6px;padding:13px;border-radius:12px;border:1px soli
 #minimap{width:150px;height:44px;bottom:4px;opacity:.85}
 #commentary{bottom:calc(52px + env(safe-area-inset-bottom))}
 }
+/* iPhone Safari setup scrolling: stage is rotated in portrait, so allow both pan axes */
+#menu .wizardStep.active{overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;touch-action:pan-x pan-y;min-height:0}
+#menu .wizardStep button,#menu .pickCard,#menu .choiceCard,#menu .pickRow,#menu .choiceRow{touch-action:pan-x pan-y}
+#updateToast{position:absolute;left:50%;top:calc(10px + env(safe-area-inset-top));transform:translateX(-50%);z-index:70;display:none;border:0;border-radius:999px;padding:10px 16px;background:#facc15;color:#111;font-weight:900;box-shadow:0 12px 32px rgba(0,0,0,.45);cursor:pointer}
 @media (pointer:coarse) and (max-height:430px){
 #joy{width:80px;height:80px}
 #stick{width:36px;height:36px;left:22px;top:22px}
@@ -214,6 +218,7 @@ select{width:100%;margin-top:6px;padding:13px;border-radius:12px;border:1px soli
 <div id="app"><div id="stage">
 <canvas id="game" width="1280" height="720"></canvas>
 <div id="rotateHint">Tilt your phone sideways for full-screen football</div>
+<button id="updateToast" type="button">Update available. Tap to reload</button>
 <div id="loading"><div class="ballLoad"></div><h1 style="margin-top:18px">Matchday Football</h1><div id="loadBar"><i></i></div><div id="loadText" class="sub">Preparing the stadium...</div></div>
 <div id="hud" class="hidden"><div id="clock">00:00</div><div id="score">HOME 0 - 0 AWAY</div></div>
 <div id="topBtns" class="hidden">
@@ -246,7 +251,9 @@ select{width:100%;margin-top:6px;padding:13px;border-radius:12px;border:1px soli
 <div class="pickSection"><div class="pickTitle">Difficulty</div><div class="choiceRow" id="diffChoices"></div></div>
 <div class="pickSection"><div class="pickTitle">Match length</div><div class="choiceRow" id="lengthChoices"></div></div></div>
 <p class="small" style="margin-top:16px"><b>Controls:</b> Attacking: PASS, SHOOT, SPRINT and THROUGH. Defending: TACKLE, CLEAR, PRESS and SWITCH. Flick the joystick for skills, hold SHOOT for power.</p>
-<button class="btn secondary hidden" id="installBtn">Install App</button></div>
+<button class="btn secondary hidden" id="installBtn">Install App</button>
+<p class="small" style="margin-top:12px"><b>Settings:</b> if the game looks old or stuck, clear the saved copy and reload fresh.</p>
+<button class="btn ghost clearCacheBtn" type="button">Clear Cache</button></div>
 <div class="wizardStep" data-step="6"><div class="pickTitle">Step 7 · Match preview</div>
 <div class="vsWrap"><div class="vsCard" id="vsHome"></div><div class="vsMid">VS</div><div class="vsCard" id="vsAway"></div></div>
 <p class="sub" id="matchSummary" style="text-align:center;margin-top:16px"></p>
@@ -262,7 +269,7 @@ select{width:100%;margin-top:6px;padding:13px;border-radius:12px;border:1px soli
 </div></div>
 
 <div id="pause" class="panel hidden"><div class="card" style="width:min(680px,96%)"><button class="closeBtn" id="closePauseX" aria-label="Close">×</button>
-<h2 id="pauseScore">Paused</h2><div id="pauseStats"></div><div class="row"><button class="btn" id="resumeBtn">Resume</button><button class="btn secondary" id="pauseSubsBtn">Substitutions</button><button class="btn ghost" id="restartBtn">Restart Match</button><button class="btn ghost" id="quitBtn">Main Menu</button></div>
+<h2 id="pauseScore">Paused</h2><div id="pauseStats"></div><div class="row"><button class="btn" id="resumeBtn">Resume</button><button class="btn secondary" id="pauseSubsBtn">Substitutions</button><button class="btn ghost" id="restartBtn">Restart Match</button><button class="btn ghost" id="quitBtn">Main Menu</button><button class="btn ghost clearCacheBtn" type="button">Clear Cache</button></div>
 </div></div>
 
 <div id="penalty" class="panel hidden"><div class="card" style="width:min(560px,96%);text-align:center">
@@ -333,7 +340,45 @@ const SKIN=["#f1c27d","#e0ac69","#c68642","#8d5524","#5c3836","#ffdbac"];
 let deferredInstall=null;
 window.addEventListener("beforeinstallprompt",e=>{e.preventDefault();deferredInstall=e;$("installBtn").classList.remove("hidden")});
 $("installBtn").onclick=async()=>{if(deferredInstall){deferredInstall.prompt();await deferredInstall.userChoice;deferredInstall=null;$("installBtn").classList.add("hidden")}};
-if("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js").catch(()=>{});
+async function clearGameCache(btn){
+ if(btn){btn.disabled=true;btn.textContent="Clearing cache..."}
+ try{
+  if("serviceWorker" in navigator){
+   const regs=await navigator.serviceWorker.getRegistrations();
+   await Promise.all(regs.map(r=>r.unregister().catch(()=>false)));
+  }
+ }catch(e){}
+ try{
+  if(window.caches&&caches.keys){
+   const keys=await caches.keys();
+   await Promise.all(keys.map(k=>caches.delete(k).catch(()=>false)));
+  }
+ }catch(e){}
+ try{localStorage.clear()}catch(e){}
+ try{sessionStorage.clear()}catch(e){}
+ const fresh=location.pathname+"?fresh="+Date.now();
+ location.replace(fresh);
+}
+document.querySelectorAll(".clearCacheBtn").forEach(b=>b.addEventListener("click",()=>clearGameCache(b)));
+if("serviceWorker" in navigator && location.protocol.startsWith("http")){
+ navigator.serviceWorker.register("sw.js").then(reg=>{
+  const check=()=>reg.update().catch(()=>{});
+  check();
+  setInterval(check,60000);
+  document.addEventListener("visibilitychange",()=>{if(!document.hidden)check()});
+  reg.addEventListener("updatefound",()=>{
+   const worker=reg.installing;
+   if(!worker)return;
+   worker.addEventListener("statechange",()=>{
+    if(worker.state==="installed"&&navigator.serviceWorker.controller){
+     const toast=$("updateToast");
+     toast.style.display="block";
+     toast.onclick=()=>location.reload();
+    }
+   });
+  });
+ }).catch(()=>{});
+}
 if(!navigator.onLine) $("offlineNote").textContent="You are offline. The installed game still works.";
 // ---------- Audio: generated crowd, whistle and effects, no downloads needed ----------
 let AC=null,crowdGain=null,soundOn=true;
@@ -1478,7 +1523,7 @@ document.addEventListener("contextmenu",e=>e.preventDefault());
 document.addEventListener("selectstart",e=>e.preventDefault());
 document.addEventListener("dragstart",e=>e.preventDefault());
 document.addEventListener("touchmove",e=>{
- if(e.target.closest(".pickRow,.card"))return;
+ if(e.target.closest("#menu,.wizardStep,.pickRow,.card"))return;
  e.preventDefault();
 },{passive:false});
 buildPickers();showStep(0);
