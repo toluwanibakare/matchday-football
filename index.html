@@ -229,6 +229,30 @@ select{width:100%;margin-top:6px;padding:13px;border-radius:12px;border:1px soli
 #commentary{bottom:calc(46px + env(safe-area-inset-bottom))}
 }
 </style>
+
+<style>
+/* Halftime/pause: big resume + subs visible on one screen */
+#pause .card{padding:10px 14px}
+#pauseScore{font-size:24px;margin-bottom:2px}
+#pause .scorers{margin:2px 0;gap:6px}
+#pause .scorers div{padding:6px 8px;font-size:12px}
+#pause .statRow{padding:2.5px 4px;font-size:12px}
+#pause .row{display:grid;grid-template-columns:1fr 1fr 1fr;gap:7px;margin-top:7px}
+#pause #resumeBtn{grid-column:1/-1;padding:15px 20px;font-size:19px;line-height:1}
+#pause #pauseSubsBtn{grid-column:1/-1;padding:11px 16px;font-size:15px}
+#pause .row .btn{padding:8px 6px;font-size:12.5px;white-space:nowrap}
+#subs{padding:8px}
+#subs .card{width:min(760px,98%);height:min(98%,640px);max-height:98%;overflow:hidden;display:flex;flex-direction:column;padding:12px 16px}
+#subs h2{font-size:23px;margin-bottom:2px}
+#subs .sub{margin:2px 0 8px;font-size:13px}
+#subs .list{flex:1;min-height:0;gap:10px}
+#subs .list>div{min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;touch-action:pan-x pan-y;padding-right:2px}
+#subs .playerRow{padding:7px 9px;margin-bottom:5px;font-size:13px;touch-action:pan-x pan-y}
+#subs .playerRow small{font-size:11px}
+#subs .row{flex:none;display:grid;grid-template-columns:1.4fr 1fr;gap:8px;margin-top:8px}
+#subs #confirmSub{padding:13px 16px;font-size:16px}
+@media (max-height:430px){#pauseScore{font-size:20px}#pause #resumeBtn{padding:12px 16px;font-size:17px}#pause #pauseSubsBtn{padding:9px 14px}#subs h2{font-size:20px}}
+</style>
 </head>
 <body>
 <div id="app"><div id="stage">
@@ -1392,18 +1416,19 @@ function pauseStatsHTML(){
   row(a.cards,"Cards",b.cards)+row(a.offsides,"Offsides",b.offsides)+
   row(G.subsUsed[0]+"/5","Substitutions",G.subsUsed[1]+"/5")+"</div>";
 }
-function pauseGame(){
- if(!G||G.mode!=="play")return;G.mode="pause";G.pressing=false;G.halftimePending=false;
+function showPause(){
+ G.mode="pause";G.pressing=false;G.halftimePending=false;
  $("pauseScore").textContent=G.clubs[0].short+" "+G.score[0]+" - "+G.score[1]+" "+G.clubs[1].short+" · "+Math.floor(G.time)+"'";
  $("pauseStats").innerHTML=pauseStatsHTML();
  $("resumeBtn").textContent="Resume";
  $("pause").classList.remove("hidden");
 }
+function pauseGame(){if(!G||G.mode!=="play")return;showPause()}
 function openHalftime(){
  G.mode="pause";G.pressing=false;G.halftimePending=true;
  $("pauseScore").textContent="Half-Time · "+G.clubs[0].short+" "+G.score[0]+" - "+G.score[1]+" "+G.clubs[1].short;
- $("pauseStats").innerHTML=pauseStatsHTML()+"<p class='small' style='text-align:center'>Second half kick-off to "+G.clubs[1].name+". Tap Continue when ready.</p>";
- $("resumeBtn").textContent="Continue";
+ $("pauseStats").innerHTML=pauseStatsHTML()+"<p class='small' style='text-align:center'>Second half kick-off to "+G.clubs[1].name+". Make substitutions if you want, then resume.</p>";
+ $("resumeBtn").textContent="Resume Second Half";
  $("pause").classList.remove("hidden");
 }
 function startSecondHalf(){
@@ -1417,10 +1442,10 @@ $("resumeBtn").onclick=()=>{$("pause").classList.add("hidden");if(G.halftimePend
 $("closePauseX").onclick=()=>$("resumeBtn").click();
 $("closeSubsX").onclick=()=>$("closeSubs").click();
 $("closeFulltimeX").onclick=()=>toMenu();
-$("pauseSubsBtn").onclick=()=>{$("pause").classList.add("hidden");openSubs()};
+$("pauseSubsBtn").onclick=()=>{$("pause").classList.add("hidden");openSubs(null,G.halftimePending?"halftime":"pause")};
 $("subBtn").onclick=()=>{if(G&&G.mode==="play")openSubs()};
-function openSubs(forced=null){
- if(!G)return;G.mode="sub";G.forcedSub=forced;G.selectedOut=forced;G.selectedIn=null;
+function openSubs(forced=null,returnTo="play"){
+ if(!G)return;G.mode="sub";G.forcedSub=forced;G.subsReturn=forced?"play":returnTo;G.selectedOut=forced;G.selectedIn=null;
  $("subsTitle").textContent=forced?"Injury Substitution":"Substitutions";
  $("subsInfo").textContent=forced?forced.name+" cannot continue. Pick a replacement, or close to play with ten men.":
   "Choose a player coming off, then a substitute coming on. Used "+G.subsUsed[0]+" of 5.";
@@ -1443,12 +1468,17 @@ function renderSubs(){
 $("confirmSub").onclick=()=>{
  if(!G.selectedOut||!G.selectedIn)return;
  const out=G.selectedOut,inn=G.selectedIn;G.forcedSub=null;
- $("subs").classList.add("hidden");makeSub(out,inn,true);
+ $("subs").classList.add("hidden");
+ if(G.subsReturn==="halftime"){makeSub(out,inn,false);commentary("Substitution: "+inn.name+" replaces "+out.name+".");openHalftime()}
+ else if(G.subsReturn==="pause"){makeSub(out,inn,false);commentary("Substitution: "+inn.name+" replaces "+out.name+".");showPause()}
+ else makeSub(out,inn,true);
 };
 $("closeSubs").onclick=()=>{
  $("subs").classList.add("hidden");
- if(G.forcedSub){G.forcedSub.onPitch=false;commentary(G.forcedSub.name+" leaves the field. You are down to ten men.");G.forcedSub=null;if(G.active&&!G.active.onPitch)G.active=nearestUserToBall()}
- G.mode="play";
+ if(G.forcedSub){G.forcedSub.onPitch=false;commentary(G.forcedSub.name+" leaves the field. You are down to ten men.");G.forcedSub=null;if(G.active&&!G.active.onPitch)G.active=nearestUserToBall();G.mode="play";return}
+ if(G.subsReturn==="halftime")openHalftime();
+ else if(G.subsReturn==="pause")showPause();
+ else G.mode="play";
 };
 $("soundBtn").onclick=()=>{soundOn=!soundOn;$("soundBtn").textContent=soundOn?"♪":"×";if(crowdGain)crowdGain.gain.value=soundOn?.035:0};
 document.querySelectorAll(".penChoice").forEach(b=>b.onclick=()=>{
